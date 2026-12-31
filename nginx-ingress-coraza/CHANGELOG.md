@@ -17,6 +17,7 @@ When publishing a new version, add a row to the component version matrix **and**
 
 | Image version | Published  | NIC     | coraza-nginx | libcoraza        | OWASP CRS | Go (builder) | Alpine (CRS stage) |
 | ------------- | ---------- | ------- | ------------ | ---------------- | --------- | ------------ | ------------------ |
+| `5.8.2`       | 2026-12-31 | `5.8.2` | `v0.23.0`    | `v1.9.0`         | `v4.32.0` | `1.27`       | `3.25`             |
 | `5.8.0`       | 2026-11-19 | `5.8.0` | `v0.23.0`    | `v1.8.1`         | `v4.30.0` | `1.27`       | `3.24`             |
 | `5.7.1`       | 2026-11-06 | `5.7.1` | `v0.23.0`    | `main@3ab0726` ‡ | `v4.30.0` | `1.27`       | `3.24`             |
 | `5.7.0`       | 2026-10-21 | `5.7.0` | `v0.23.0`    | `v1.8.0`         | `v4.30.0` | `1.27`       | `3.24`             |
@@ -39,6 +40,40 @@ Older releases (`5.4.3` and earlier) predate this changelog — see the git hist
 For details on upstream changes, always check the linked release notes.
 
 ## [Unreleased]
+
+## [5.8.2] - 2026-12-31
+
+### Security
+
+- Coraza engine `v3.8.1` → `v3.9.0` (through libcoraza `v1.9.0`), two security releases. All earlier images are affected:
+  - [v3.8.2](https://github.com/corazawaf/coraza/releases/tag/v3.8.2): 99 advisories (4 high, 94 medium, 1 low). The high ones: [GHSA-h6jr-ffqg-x3gx](https://github.com/corazawaf/coraza/security/advisories/GHSA-h6jr-ffqg-x3gx) (JSON body processor copies key paths with quadratic cost), [GHSA-9833-hx75-8r3x](https://github.com/corazawaf/coraza/security/advisories/GHSA-9833-hx75-8r3x) (quadratic CPU on multipart part names), [GHSA-269p-8pf3-v476](https://github.com/corazawaf/coraza/security/advisories/GHSA-269p-8pf3-v476) (memory blow-up from long variable keys) and [GHSA-w2wg-wch9-gm79](https://github.com/corazawaf/coraza/security/advisories/GHSA-w2wg-wch9-gm79) (`setenv` with a request value leaks C-heap memory on every match). Most medium ones are inspection bypasses in the multipart, XML and urlencoded body processors, in transformations and in operators
+  - [v3.9.0](https://github.com/corazawaf/coraza/releases/tag/v3.9.0): 18 advisories (1 high, 17 medium), including [GHSA-3v33-7v5w-rmcf](https://github.com/corazawaf/coraza/security/advisories/GHSA-3v33-7v5w-rmcf) (high: XML request-body parsing can exhaust memory and crash Coraza). The shipped `coraza.conf` enables the XML body processor, so this applies out of the box
+- OWASP CRS `v4.32.0`: 10 advisories. Two are detection bypasses: [GHSA-pp34-c549-grgj](https://github.com/coreruleset/coreruleset/security/advisories/GHSA-pp34-c549-grgj) (PHP/JSP upload filenames ending in a backslash or `::$DATA`) and [GHSA-xgw6-x86j-693f](https://github.com/coreruleset/coreruleset/security/advisories/GHSA-xgw6-x86j-693f) (a later argument could hide an earlier SQL tautology). The other eight make regexes in the 932, 933, 934, 941 and 942 rules cheaper so padded input cannot exceed the PCRE match limit or take quadratic time
+
+### Changed
+
+- NIC `5.8.0` → `5.8.2` (NGINX OSS 1.31.9 → 1.31.11) — release notes: [v5.8.1](https://github.com/nginx/kubernetes-ingress/releases/tag/v5.8.1), [v5.8.2](https://github.com/nginx/kubernetes-ingress/releases/tag/v5.8.2) (maintenance releases: NGINX OSS updates, dependency updates, CI rework)
+- libcoraza `v1.8.1` → `v1.9.0` — release notes: [v1.8.2](https://github.com/corazawaf/libcoraza/releases/tag/v1.8.2) (Coraza `v3.8.2`), [v1.9.0](https://github.com/corazawaf/libcoraza/releases/tag/v1.9.0) (Coraza `v3.9.0`). Only the embedded engine changes. coraza-nginx's test suite passes unchanged against it ([coraza-nginx#179](https://github.com/corazawaf/coraza-nginx/pull/179))
+- OWASP CRS `v4.30.0` → `v4.32.0` — release notes: [v4.31.0](https://github.com/coreruleset/coreruleset/releases/tag/v4.31.0), [v4.32.0](https://github.com/coreruleset/coreruleset/releases/tag/v4.32.0)
+- Alpine (CRS download stage only) `3.24` → `3.25`
+- refreshed drifted `golang:1.27-bookworm` builder digest (Go 1.27.4 → 1.27.5)
+- coraza-nginx `v0.23.0` unchanged (already latest)
+- default `coraza.conf` (and the example ConfigMap) synced with the [Coraza `v3.9.0` recommended config](https://github.com/corazawaf/coraza/blob/v3.9.0/coraza.conf-recommended). Response body inspection stays off, and the audit log still goes to stdout as JSON:
+  - new limits: `SecArgumentsLimit 1000` (per source) and `SecUploadFileLimit 100` (multipart file parts), plus `SecResponseBodyJsonDepthLimit 1024`
+  - new deny rules (status 400): 200013 (several `Content-Type` headers), 200009 (unparsable URI), 200004/200005 (argument limit reached in query/path or body; without them, filler parameters push a payload past the limit, out of sight of every `ARGS` rule), 200010 (request charset outside `utf-8`, `us-ascii`, `iso-8859-1`, `iso-8859-15`, `windows-1252`), 200011 (charset declared twice), 200007 (multipart `filename*` charset outside `utf-8`, `iso-8859-1`, `us-ascii`) and 200016 (`filename=` hidden in a quoted part name, which some backends read as an upload). 200012 (status 500) applies only to parsed JSON responses, so it stays inert while response body inspection is off
+  - body-processor rules 200000/200001/200006 skip leading non-letters in `Content-Type`, and 200006 accepts any token before `+json`
+  - rule 200003 logs which multipart check failed
+
+### Upgrade notes
+
+Review custom rules and exclusions before switching to blocking. In `DetectionOnly` (the shipped default) the changes below only alter what is logged:
+
+- **New `coraza.conf` deny rules:** with `SecRuleEngine On`, requests with more than 1000 query, path or body arguments, more than 100 uploaded files, or a body charset outside the allow-list now get a 400. Check the audit log for rule ids 200004, 200005, 200003 and 200010 while still in `DetectionOnly`. Raise the limits or edit the allow-list in your `coraza-config` ConfigMap rather than removing the rules. Deployments that mount their own `coraza.conf`, such as an earlier copy of the example ConfigMap, keep the old rules until they copy the new ones over
+
+- **CRS `v4.31.0` breaking change:** if you set `tx.allowed_methods` (900200) or `tx.allowed_http_versions` (900230) in your own config, wrap each entry in pipes, e.g. `|GET| |HEAD| |POST| |OPTIONS|`. With the old space-separated format, rules 911100 and 920430 flag every request. The shipped `crs-setup.conf` and `coraza.conf` do not set them
+- **Coraza `v3.9.0`:** `REQUEST_URI` is now percent-decoded once (rules matching encoded text should move to `REQUEST_URI_RAW`), and `@rx` `^`/`$` anchor the whole value unless the pattern sets `(?m)`
+- **Coraza `v3.8.2`/`v3.9.0`:** more malformed or ambiguous multipart and XML bodies set `MULTIPART_STRICT_ERROR` or `REQBODY_ERROR`, which the shipped rules 200002/200003 answer with 400. Request header values are trimmed, `TX:0`–`TX:10` exist only after a capture, and `RULE:severity` holds the number instead of the name. See the "Behaviour changes" sections of both release notes
+- **Audit log status:** since libcoraza `1.8.2`, the audit record carries the status the rule asked for (200 for a `deny,status:200`, 403 for a bare `drop`), not the one sent on the wire. The nginx error log still reports the wire status ([coraza-nginx README](https://github.com/corazawaf/coraza-nginx#readme))
 
 ## [5.8.0] - 2026-11-19
 

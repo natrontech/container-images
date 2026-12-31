@@ -88,12 +88,12 @@ See [examples/](examples/) for complete manifests covering all cases.
 
 | Component                | Pinned version | Where to update                                             | Release page                                                     |
 | ------------------------ | -------------- | ----------------------------------------------------------- | ---------------------------------------------------------------- |
-| NGINX Ingress Controller | `5.8.0`        | `NIC_VERSION` / `NIC_DIGEST` in Dockerfile + `VERSION` file | [releases](https://github.com/nginx/kubernetes-ingress/releases) |
-| libcoraza                | `v1.8.1`       | `LIBCORAZA_VERSION` / `LIBCORAZA_SHA256` in Dockerfile      | [releases](https://github.com/corazawaf/libcoraza/releases)      |
+| NGINX Ingress Controller | `5.8.2`        | `NIC_VERSION` / `NIC_DIGEST` in Dockerfile + `VERSION` file | [releases](https://github.com/nginx/kubernetes-ingress/releases) |
+| libcoraza                | `v1.9.0`       | `LIBCORAZA_VERSION` / `LIBCORAZA_SHA256` in Dockerfile      | [releases](https://github.com/corazawaf/libcoraza/releases)      |
 | coraza-nginx module      | `v0.23.0`      | `CORAZA_NGINX_VERSION` in Dockerfile                        | [releases](https://github.com/corazawaf/coraza-nginx/releases)   |
-| OWASP CRS                | `v4.30.0`      | `CRS_VERSION` in Dockerfile                                 | [releases](https://github.com/coreruleset/coreruleset/releases)  |
+| OWASP CRS                | `v4.32.0`      | `CRS_VERSION` in Dockerfile                                 | [releases](https://github.com/coreruleset/coreruleset/releases)  |
 | Go (builder)             | `1.27`         | `GO_VERSION` / `GO_DIGEST` in Dockerfile                    | [releases](https://go.dev/doc/devel/release)                     |
-| Alpine (CRS stage)       | `3.24`         | `ALPINE_VERSION` / `ALPINE_DIGEST` in Dockerfile            | [releases](https://alpinelinux.org/releases/)                    |
+| Alpine (CRS stage)       | `3.25`         | `ALPINE_VERSION` / `ALPINE_DIGEST` in Dockerfile            | [releases](https://alpinelinux.org/releases/)                    |
 
 **Update procedure:**
 
@@ -111,15 +111,15 @@ See [examples/](examples/) for complete manifests covering all cases.
 docker buildx imagetools inspect golang:1.27-bookworm \
   --format '{{json .Manifest}}' | jq -r '.digest'
 
-docker buildx imagetools inspect nginx/nginx-ingress:5.8.0 \
+docker buildx imagetools inspect nginx/nginx-ingress:5.8.2 \
   --format '{{json .Manifest}}' | jq -r '.digest'
 
-docker buildx imagetools inspect alpine:3.24 \
+docker buildx imagetools inspect alpine:3.25 \
   --format '{{json .Manifest}}' | jq -r '.digest'
 
 # libcoraza SHA256 — computed from the tarball (no signed release artifact)
 # (works for a release tag or a full commit SHA)
-curl -fsSL "https://github.com/corazawaf/libcoraza/tarball/v1.8.1" | sha256sum
+curl -fsSL "https://github.com/corazawaf/libcoraza/tarball/v1.9.0" | sha256sum
 ```
 
 > When bumping `NIC_VERSION`, also check the [coraza-nginx changelog](https://github.com/corazawaf/coraza-nginx/releases) for a newer `CORAZA_NGINX_VERSION` — newer NGINX versions occasionally change internal C APIs the module hooks into, causing a compile error. The ABI recompilation itself is automatic: Stage 2 reads `nginx -v` at build time and compiles the module against the matching NGINX source.
