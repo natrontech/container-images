@@ -58,10 +58,17 @@ For details on upstream changes, always check the linked release notes.
 - Alpine (CRS download stage only) `3.24` → `3.25`
 - refreshed drifted `golang:1.27-bookworm` builder digest (Go 1.27.4 → 1.27.5)
 - coraza-nginx `v0.23.0` unchanged (already latest)
+- default `coraza.conf` (and the example ConfigMap) synced with the [Coraza `v3.9.0` recommended config](https://github.com/corazawaf/coraza/blob/v3.9.0/coraza.conf-recommended). Response body inspection stays off, and the audit log still goes to stdout as JSON:
+  - new limits: `SecArgumentsLimit 1000` (per source) and `SecUploadFileLimit 100` (multipart file parts), plus `SecResponseBodyJsonDepthLimit 1024`
+  - new deny rules (status 400): 200013 (several `Content-Type` headers), 200009 (unparsable URI), 200004/200005 (argument limit reached in query/path or body; without them, filler parameters push a payload past the limit, out of sight of every `ARGS` rule), 200010 (request charset outside `utf-8`, `us-ascii`, `iso-8859-1`, `iso-8859-15`, `windows-1252`), 200011 (charset declared twice), 200007 (multipart `filename*` charset outside `utf-8`, `iso-8859-1`, `us-ascii`) and 200016 (`filename=` hidden in a quoted part name, which some backends read as an upload). 200012 (status 500) applies only to parsed JSON responses, so it stays inert while response body inspection is off
+  - body-processor rules 200000/200001/200006 skip leading non-letters in `Content-Type`, and 200006 accepts any token before `+json`
+  - rule 200003 logs which multipart check failed
 
 ### Upgrade notes
 
 Review custom rules and exclusions before switching to blocking. In `DetectionOnly` (the shipped default) the changes below only alter what is logged:
+
+- **New `coraza.conf` deny rules:** with `SecRuleEngine On`, requests with more than 1000 query, path or body arguments, more than 100 uploaded files, or a body charset outside the allow-list now get a 400. Check the audit log for rule ids 200004, 200005, 200003 and 200010 while still in `DetectionOnly`. Raise the limits or edit the allow-list in your `coraza-config` ConfigMap rather than removing the rules. Deployments that mount their own `coraza.conf`, such as an earlier copy of the example ConfigMap, keep the old rules until they copy the new ones over
 
 - **CRS `v4.31.0` breaking change:** if you set `tx.allowed_methods` (900200) or `tx.allowed_http_versions` (900230) in your own config, wrap each entry in pipes, e.g. `|GET| |HEAD| |POST| |OPTIONS|`. With the old space-separated format, rules 911100 and 920430 flag every request. The shipped `crs-setup.conf` and `coraza.conf` do not set them
 - **Coraza `v3.9.0`:** `REQUEST_URI` is now percent-decoded once (rules matching encoded text should move to `REQUEST_URI_RAW`), and `@rx` `^`/`$` anchor the whole value unless the pattern sets `(?m)`
